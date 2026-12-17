@@ -28,65 +28,43 @@ export function calculateManhattanDistance(board: number[], gridSize: GridSize):
 }
 
 /**
- * 線形コンフリクト（Linear Conflict）の追加コストを計算する。
- * 同一行・同一列にある2つのピースが、共にその行・列を目標としており、かつ位置関係が反転している場合、
- * 一方が他行・他列に退避して戻る必要があるため、1ペアにつき +2 手が最低限必要となる。
- * この値は admissible（過大評価しない）であり、マンハッタン距離と合算可能。
+ * 各行・列で、順番を直すためにその行・列から退避する必要がある
+ * ピース数の下限を合計する。退避しないピースは、目標位置の順番が
+ * 昇順でなければならないため、下限は「個数 − 最長増加部分列の長さ」。
+ * 同じピースが複数の反転に関わっても、ペアごとには数えない。
+ * 退避と復帰の2手はマンハッタン距離に含まれない。行の退避は縦移動、
+ * 列の退避は横移動なので、両方向の追加手数を合計できる。
  */
 export function calculateLinearConflict(board: number[], gridSize: GridSize): number {
   const blankId = gridSize * gridSize - 1;
-  let conflicts = 0;
+  // tails[k] は長さ k + 1 の増加部分列の末尾の最小値。各行・列で再利用する。
+  const tails: number[] = [];
+  let detours = 0;
 
-  // 1. 行方向のコンフリクト検査
-  for (let row = 0; row < gridSize; row++) {
-    const rowOffset = row * gridSize;
-    for (let i = 0; i < gridSize; i++) {
-      const tileA = board[rowOffset + i];
-      if (tileA === blankId) continue;
-      // tileA の目標行が現在の row と一致するか
-      if (Math.floor(tileA / gridSize) !== row) continue;
+  for (const byRow of [true, false]) {
+    for (let line = 0; line < gridSize; line++) {
+      let count = 0;
+      let lisLength = 0;
+      for (let offset = 0; offset < gridSize; offset++) {
+        const tile = board[byRow ? line * gridSize + offset : offset * gridSize + line];
+        if (tile === blankId) continue;
 
-      for (let j = i + 1; j < gridSize; j++) {
-        const tileB = board[rowOffset + j];
-        if (tileB === blankId) continue;
-        // tileB の目標行も現在の row と一致するか
-        if (Math.floor(tileB / gridSize) !== row) continue;
+        const goalRow = Math.floor(tile / gridSize);
+        const goalCol = tile % gridSize;
+        if ((byRow ? goalRow : goalCol) !== line) continue;
+        const goalOffset = byRow ? goalCol : goalRow;
+        count++;
 
-        // i < j なのに tileA の目標列 > tileB の目標列 であれば反転（コンフリクト）
-        const goalColA = tileA % gridSize;
-        const goalColB = tileB % gridSize;
-        if (goalColA > goalColB) {
-          conflicts++;
-        }
+        // goalOffset 以上の最初の末尾を置き換えるか、部分列を1つ伸ばす。
+        let i = 0;
+        while (i < lisLength && tails[i] < goalOffset) i++;
+        tails[i] = goalOffset;
+        if (i === lisLength) lisLength++;
       }
+      detours += count - lisLength;
     }
   }
-
-  // 2. 列方向のコンフリクト検査
-  for (let col = 0; col < gridSize; col++) {
-    for (let i = 0; i < gridSize; i++) {
-      const tileA = board[i * gridSize + col];
-      if (tileA === blankId) continue;
-      // tileA の目標列が現在の col と一致するか
-      if (tileA % gridSize !== col) continue;
-
-      for (let j = i + 1; j < gridSize; j++) {
-        const tileB = board[j * gridSize + col];
-        if (tileB === blankId) continue;
-        // tileB の目標列も現在の col と一致するか
-        if (tileB % gridSize !== col) continue;
-
-        // i < j なのに tileA の目標行 > tileB の目標行 であれば反転（コンフリクト）
-        const goalRowA = Math.floor(tileA / gridSize);
-        const goalRowB = Math.floor(tileB / gridSize);
-        if (goalRowA > goalRowB) {
-          conflicts++;
-        }
-      }
-    }
-  }
-
-  return conflicts;
+  return detours;
 }
 
 /**
