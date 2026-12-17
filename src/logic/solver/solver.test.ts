@@ -5,6 +5,7 @@ import {
   calculateHeuristic,
   formatShortestMoves,
 } from './manhattan';
+import { solvePuzzle } from './solver';
 import { solvePuzzleIDAStar } from './idaStarSolver';
 import { solve3x3BidirectionalBFS } from './solver8';
 import { createSolvedBoard, moveTile } from '../puzzleLogic';
@@ -165,5 +166,26 @@ describe('solvePuzzleIDAStar', () => {
     expect(result.solved).toBe(false);
     expect(result.timedOut).toBe(true);
     expect(result.moves).toBe(md);
+  });
+});
+
+describe('4×4 の最短手数の回帰テスト', () => {
+  // 独立した双方向 BFS で確認済み。各側を深さ8まで列挙したときの
+  // 共通盤面までの距離の合計の最小値。15 は空白マス。
+  const cases = [
+    { board: [0, 2, 6, 3, 4, 9, 15, 7, 8, 1, 11, 14, 12, 5, 13, 10], moves: 15 },
+    { board: [0, 2, 15, 3, 4, 9, 6, 7, 8, 1, 11, 14, 12, 5, 13, 10], moves: 16 },
+  ];
+
+  function transpose(index: number) {
+    return (index % 4) * 4 + Math.floor(index / 4);
+  }
+
+  it.each(cases)('重複する行・列の衝突があっても $moves 手と確定する', ({ board, moves }) => {
+    // 転置すると行と列が入れ替わるが、最短手数は同じ。
+    const transposed = board.map((_, index) => transpose(board[transpose(index)]));
+    for (const input of [board, transposed]) {
+      expect(solvePuzzle(input, 4)).toMatchObject({ solved: true, moves, timedOut: false });
+    }
   });
 });
